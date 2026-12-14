@@ -171,3 +171,8 @@ def test_mode_preference_penalises_mismatch():
     off = ev(event_name="Onsite CTF", themes=["Security"], status="open", days_left=10, id="off", mode="on-site")
     r = rank.rank([on, off], ScanRequest(interests=["Security"], mode="online"))
     assert r[0].id == "on" and "not online" in r[1].rank_reason
+
+
+def test_school_students_only_listing():
+    assert eligibility.classify(ev(eligibility_text="School Students"), P)[0] == "not eligible"
+    assert eligibility.classify(ev(eligibility_text="Engineering Students, School Students"), P)[0] == "likely eligible"

@@ -9,7 +9,7 @@ OPEN_ALL = re.compile(r"(open to all|open for all|anyone can|all (?:college )?st
                       r"any (?:college|university|institution)|across (?:india|the globe)|no restrictions on "
                       r"(?:who|participants)|students (?:and|&) professionals|open to everyone|everyone is welcome|"
                       r"pan[- ]india|worldwide|global participants|all are welcome|anywhere in india|from anywhere|across india)", re.I)
-STUDENTS = re.compile(r"\b(students?|undergrad(?:uate)?s?|b\.?tech|b\.?e\.?|college|university|engineering)\b", re.I)
+STUDENTS = re.compile(r"\b(students?|college students?|university students?|undergrad(?:uate)?s?|b\.?tech|b\.?e\.?|college|university|engineering)\b", re.I)
 WOMEN_ONLY = re.compile(r"(women[- ]only|only (?:for )?women|female[- ]only|girls only|exclusively for (?:women|female|girls)|"
                         r"for women in tech|all[- ]women|women participants only)", re.I)
 INVITE = re.compile(r"(invite[- ]only|by invitation only|invitation[- ]only)", re.I)
@@ -45,6 +45,9 @@ def classify(ev: Event, p: Profile) -> tuple[str, str]:
         return "not eligible", f"First-year only: {_quote(m, text)}"
     if m := HIGH_SCHOOL.search(text):
         return "not eligible", f"School students only: {_quote(m, text)}"
+    if elig and re.search(r"\bschool students?\b", elig, re.I) and not re.search(
+            r"college|universit|under ?grad|engineering|b\.?tech|graduate|professional|everyone|all\b", elig, re.I):
+        return "not eligible", f"Listing names school students as the eligible group: “{elig[:120]}”."
     if m := INSTITUTE_ONLY.search(text):
         named = (m.group(2) or m.group(3) or "").strip()
         if named and not any(k in named.lower() for k in (inst, "vit", "vellore", "any", "all")):

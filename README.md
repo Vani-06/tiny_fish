@@ -46,3 +46,18 @@ Tests: `.venv\Scripts\python -m pytest -q`
 
 ## Requirement map
 See [PLAN.md](PLAN.md) §9 for the full FR / acceptance-criteria traceability table.
+
+## Live results (14 Dec 2026, default 60-day window)
+- About 57–66 distinct events per scan, from **6 sources** (Devfolio, Unstop, Luma, MLH, Hack2skill, college sites), with about 50 verified open.
+- Cross-listings merged (e.g. *Makeathon 9.0* and *Techacks 5.0* on Devfolio + MLH).
+- Profile A (AI/ML + Web, year 2, team 3) and profile B (Web3 + Security, online, year 4, solo) give different top-10s. B excludes team-size mismatches (e.g. "Team size must be 2-4; your team is 1") and pushes on-site / abroad events down.
+- A scan takes about 60–90 s when the Unstop agent result is cached (2 h), and about 4 min on a cold run. The first run of the day warms the cache.
+
+## Demo script
+1. Scan with defaults (AI/ML + Web). Show the live per-source progress, the coverage panel and the credit meter.
+2. Open 3–4 random **Open ↗** links to show they match the card.
+3. Filter `status = closed` → each has a reason (deadline passed / page says postponed).
+4. Show a card with two source chips (merged duplicate) and an **unclear** eligibility reason.
+5. Change to Web3 + Security, mode Online, year 4, team 1 → rescan → the ranking changes, and the "why" and eligibility reasons differ.
+6. Export CSV, JSON and .ics, then switch to Calendar and Digest views.
+7. `pytest -q` → 23 tests pass. `git grep` shows no event data in the repo.
