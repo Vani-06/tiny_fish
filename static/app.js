@@ -2,7 +2,7 @@
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-let RESULT = null, VIEW = "list", DAY = null, timerId = null;
+let RESULT = null, DAY = null, timerId = null;
 const COLORS = ["c-orange", "c-blue", "c-pink", "c-mint", "c-lav", "c-lemon"];
 const NS = "not stated";
 
@@ -37,13 +37,23 @@ async function init() {
   if (saved.mode) $$("#modeSeg button").forEach((x) => { x.classList.toggle("on", x.dataset.v === saved.mode); if (x.dataset.v === saved.mode) $("#mode").value = saved.mode; });
 
   $("#scanForm").addEventListener("submit", (ev) => { ev.preventDefault(); scan(); });
-  $("#dock").addEventListener("click", (e) => {
-    const b = e.target.closest("button"); if (!b) return;
-    if (b.dataset.view === "top") { $("#scanForm").scrollIntoView({ behavior: "smooth" }); return; }
-    $$("#dock button").forEach((x) => x.classList.toggle("on", x === b)); VIEW = b.dataset.view; render();
-    $("#toolbar").scrollIntoView({ behavior: "smooth", block: "start" });
-  });
+  $("#dock").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) show(b.dataset.view); });
+  $("#heroCta").addEventListener("click", () => show(RESULT ? "radar" : "profile"));
+  const start = (location.hash || "").slice(1);
+  show(["home", "radar", "calendar", "profile"].includes(start) ? start : "home");
   ["#fStatus", "#fElig", "#fMode", "#fSource", "#fType", "#fText"].forEach((s) => $(s).addEventListener("input", render));
+}
+
+function show(name) {
+  $$(".screen").forEach((s) => s.classList.toggle("active", s.dataset.screen === name));
+  $$("#dock button").forEach((b) => b.classList.toggle("on", b.dataset.view === name));
+  try { history.replaceState(null, "", "#" + name); } catch (e) {}
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  if (RESULT && (name === "radar" || name === "calendar")) render();
+  if (!RESULT && (name === "radar" || name === "calendar")) {
+    const msg = `<div class="empty-note">No scan yet — set up your profile and scan the live web.<br><br><button class="cta hero-cta" onclick="show('profile')"><span>Go to profile</span><i>→</i></button></div>`;
+    $(name === "radar" ? "#results" : "#calendar").innerHTML = msg;
+  }
 }
 
 const chips = (sel) => $$(sel + " .pill.on").map((c) => c.dataset.v);
@@ -73,7 +83,7 @@ async function scan() {
   $("#go").disabled = true; $("#go span").textContent = "Scanning the live web…";
   $("#empty").classList.add("hidden"); $("#progress").classList.remove("hidden"); $("#log").innerHTML = "";
   $("#progTitle").textContent = "Scanning…";
-  $("#progress").scrollIntoView({ behavior: "smooth", block: "start" });
+  show("home");
   for (const k in SRC_STATE) delete SRC_STATE[k];
   const t0 = Date.now(); clearInterval(timerId);
   timerId = setInterval(() => ($("#timer").textContent = Math.round((Date.now() - t0) / 1000) + "s"), 500);
@@ -114,7 +124,10 @@ function handle(ev) {
 // ---------------- results ----------------
 function showResult() {
   const r = RESULT, s = r.stats, tf = s.tinyfish;
-  ["#summary", "#toolbar", "#dock", "#dayStrip"].forEach((x) => $(x).classList.remove("hidden"));
+  ["#summary", "#digestBlock", "#dayStrip"].forEach((x) => $(x).classList.remove("hidden"));
+  $("#heroCta span").textContent = "View your radar";
+  $("#dockCount").textContent = s.open; $("#dockCount").classList.remove("hidden");
+  fetch(`/api/export/${r.scan_id}.txt`).then((x) => x.text()).then((t) => ($("#digest").textContent = t));
   $("#heroSub").textContent = `For ${r.request.interests.join(" + ")} · ${fmtDate(r.request.window_start)} → ${fmtDate(r.request.window_end)}`;
   $("#heroStats").innerHTML = `<span class="hstat"><b>${s.open}</b>open now</span><span class="hstat"><b>${s.total}</b>events</span><span class="hstat"><b>${Object.keys(r.source_counts).length}</b>sources</span>`;
   const cov = Object.values(r.coverage).map((c) => `<span class="covp ${c.status === "ok" ? "" : "bad"}" title="${esc(c.reason || "")}">${c.status === "ok" ? "✓" : "✗"} ${esc(c.label)} · ${c.status === "ok" ? c.found : esc(c.reason).slice(0, 50)}</span>`).join("");
@@ -136,7 +149,6 @@ function showResult() {
   const plats = [...new Set(r.events.flatMap((e) => e.sources.map((x) => x.platform)))];
   $("#fSource").innerHTML = `<option value="">All sources</option>` + plats.map((p) => `<option>${esc(p)}</option>`).join("");
   drawDays(); render();
-  $("#summary").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
 function drawDays() {
@@ -148,7 +160,7 @@ function drawDays() {
     return `<button class="day ${DAY === ds ? "on" : ""}" data-d="${ds}" title="${n} open events start or close this day">
       <span class="star">${n ? "★" : ""}</span><small>${d.toLocaleDateString("en", { weekday: "short" })}</small><b>${d.getDate()}</b>${n ? `<span class="cnt">${n}</span>` : ""}</button>`;
   }).join("");
-  $$("#dayStrip .day").forEach((b) => b.onclick = () => { DAY = DAY === b.dataset.d ? null : b.dataset.d; drawDays(); render(); });
+  $$("#dayStrip .day").forEach((b) => b.onclick = () => { DAY = DAY === b.dataset.d ? null : b.dataset.d; drawDays(); render(); if (DAY) show("radar"); });
 }
 
 function filtered() {
@@ -233,18 +245,15 @@ function calendar(evs) {
   return html + "</div>";
 }
 
-async function render() {
+function render() {
   if (!RESULT) return;
   const evs = filtered();
   const note = $("#dayFilterNote");
   if (DAY) { note.classList.remove("hidden"); note.innerHTML = `Showing events that start or close on ${fmtDate(DAY)}<button id="clearDay">clear</button>`; $("#clearDay").onclick = () => { DAY = null; drawDays(); render(); }; }
   else note.classList.add("hidden");
-  if (VIEW === "list") $("#results").innerHTML = evs.length ? evs.map(card).join("") : `<div class="empty-note">No events match these filters.</div>`;
-  else if (VIEW === "calendar") $("#results").innerHTML = calendar(evs);
-  else {
-    const t = await fetch(`/api/export/${RESULT.scan_id}.txt`).then((x) => x.text());
-    $("#results").innerHTML = `<div class="block cal"><div class="block-head"><h2>Shareable digest</h2></div><pre class="digest">${esc(t)}</pre></div>`;
-  }
+  $("#radarCount").textContent = `${evs.length} of ${RESULT.events.length}`;
+  $("#results").innerHTML = evs.length ? evs.map(card).join("") : `<div class="empty-note">No events match these filters.</div>`;
+  $("#calendar").innerHTML = calendar(evs);
 }
 
 init();
