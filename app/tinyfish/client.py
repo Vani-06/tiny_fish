@@ -186,7 +186,7 @@ class TinyFish:
     async def agent(self, url: str, goal: str, *, output_schema: Optional[dict] = None,
                     stealth: bool = False, label: str = "") -> dict:
         payload = {"url": url, "goal": goal, "schema": output_schema, "stealth": stealth}
-        cached = CACHE.get("agent", payload, config.CACHE_TTL_SECONDS)
+        cached = CACHE.get("agent", payload, config.AGENT_CACHE_TTL_SECONDS)
         if cached is not None:
             self.usage.cache_hits += 1
             return cached
@@ -197,9 +197,8 @@ class TinyFish:
             "url": url,
             "goal": goal,
             "browser_profile": "stealth" if stealth else "lite",
-            "agent_config": {"max_steps": config.AGENT_MAX_STEPS,
-                             "max_duration_seconds": config.AGENT_MAX_DURATION_SECONDS},
         }
+        # custom agent_config (max_steps) is a beta feature on some accounts; our own time budget still applies
         if output_schema:
             body["output_schema"] = output_schema
         async with _SEM_AGENT:

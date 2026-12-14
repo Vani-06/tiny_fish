@@ -1,59 +1,70 @@
-"""MLH (community source): TinyFetch the season events page (server-rendered table)."""
+"""MLH (community source): TinyFetch the season events page; event links carry the name in utm_content."""
 from __future__ import annotations
 
 import re
 from datetime import date
+from urllib.parse import parse_qs, urlparse
 
 from app.models import RawEvent, ScanRequest
 from app.pipeline import extract as X
 from app.sources.base import Emit, SourceFailure, now_iso
-from app.sources.cards import cards_from_markdown
 from app.tinyfish.client import TinyFish
 
 
-def season_urls(today: date) -> list[str]:
+def season_url(today: date) -> str:
     # MLH seasons run Jul -> Jun; season "2027" covers Jul 2026 - Jun 2027.
     season = today.year + 1 if today.month >= 7 else today.year
-    return [f"https://www.mlh.com/seasons/{season}/events"]
+    return f"https://www.mlh.com/seasons/{season}/events"
 
 
-def _ok(url: str) -> bool:
-    u = url.lower()
-    if "mlh.com/seasons" in u or "mlh.io/seasons" in u:
-        return False
-    bad = ("mlh.com/about", "mlh.com/code-of-conduct", "twitter.com", "x.com/", "facebook.com", "instagram.com",
-           "linkedin.com", "youtube.com", "github.com/mlh", "mlh.com/sponsor", "mlh.com/privacy", "mlh.com/terms",
-           "static.mlh", "s3.amazonaws", ".png", ".jpg", ".svg", "mlh.com/fellowship", "mlh.com/store", "mailto:")
-    return not any(b in u for b in bad) and ("/events/" in u or "mlh" not in u)
+def link_map(links: list[str]) -> dict[str, str]:
+    out = {}
+    for u in links:
+        q = parse_qs(urlparse(u).query)
+        name = (q.get("utm_content") or [""])[0]
+        if name and q.get("utm_campaign", [""])[0] == "events":
+            out[name.strip().lower()] = u.split("?")[0]
+    return out
+
+
+def parse_events(md: str, today: date) -> list[dict]:
+    cut = re.search(r"^##\s+Past", md, re.M)
+    md = md[: cut.start()] if cut else md
+    out = []
+    for block in re.split(r"^(?=#### )", md, flags=re.M)[1:]:
+        lines = [l.strip() for l in block.split("\n") if l.strip()]
+        name = lines[0][5:].strip()
+        rest = lines[1:5]
+        ds = X.find_dates(" ".join(rest[:1]), today) if rest else []
+        loc = rest[1] if len(rest) > 1 else ""
+        fmt = rest[2] if len(rest) > 2 else ""
+        mode = ("online" if re.search(r"digital|online", fmt, re.I) else
+                "hybrid" if re.search(r"hybrid", fmt, re.I) else "on-site" if re.search(r"in-?person", fmt, re.I) else "")
+        tags = re.sub(r"^(In-Person|Digital|Hybrid|Online)", "", fmt).strip()
+        out.append({"name": name, "start": ds[0][0] if ds else None, "end": ds[0][1] if ds else None,
+                    "loc": loc, "mode": mode, "tags": tags})
+    return out
 
 
 async def collect(tf: TinyFish, req: ScanRequest, emit: Emit) -> list[RawEvent]:
-    res, errs = await tf.fetch(season_urls(req.window_start), fmt="markdown")
-    if not res:
+    url = season_url(req.window_start)
+    res, errs = await tf.fetch([url], fmt="markdown", links=True)
+    if not res or not res[0].get("text"):
         raise SourceFailure(f"MLH unreadable: {errs[0].get('error') if errs else 'no content'}")
-    md = res[0].get("text") or ""
-    src = res[0].get("url") or season_urls(req.window_start)[0]
-    # only the upcoming section
-    cut = re.search(r"past events", md, re.I)
-    upcoming = md[: cut.start()] if cut and cut.start() > 200 else md
+    links = link_map(res[0].get("links") or [])
     events: list[RawEvent] = []
-    for c in cards_from_markdown(upcoming, _ok, max_ctx=250):
-        if not c["title"]:
+    for e in parse_events(res[0]["text"], req.window_start):
+        if not e["start"]:
             continue
-        ds = X.find_dates(c["ctx"], req.window_start)
-        if not ds:
-            continue
-        s, e, _ = ds[0]
-        ctx = c["ctx"]
-        mode = "online" if re.search(r"digital|online", ctx, re.I) else (
-            "hybrid" if re.search(r"hybrid", ctx, re.I) else ("on-site" if re.search(r"in[- ]person", ctx, re.I) else ""))
-        loc = ""
-        m = re.search(r"\|\s*([A-Z][\w .'-]+,\s*[A-Z][\w .'-]+)\s*\|", ctx)
-        if m:
-            loc = m.group(1).strip()
-        events.append(RawEvent(platform="MLH", source_url=src, name=c["title"][:150], organiser="MLH member event",
-                               start=s.isoformat(), end=e.isoformat() if e else "", mode=mode, venue=loc,
-                               event_url=c["url"], registration_url=c["url"], page_text=ctx[:1500],
-                               retrieved_at=now_iso()))
+        link = links.get(e["name"].lower(), "")
+        events.append(RawEvent(
+            platform="MLH", source_url=url, name=e["name"], organiser="MLH member event",
+            start=e["start"].isoformat(), end=e["end"].isoformat() if e["end"] else "", mode=e["mode"], venue=e["loc"],
+            themes=[t for t in re.findall(r"[A-Z][a-z]+(?: School)?", e["tags"]) if t],
+            event_url=link or url, registration_url=link, page_text=f"{e['name']} {e['loc']} {e['tags']}",
+            eligibility_text=("High school students only (MLH 'High School' event tag)" if "High School" in e["tags"] else ""),
+            retrieved_at=now_iso()))
     await emit({"type": "source_info", "source": "mlh", "msg": f"{len(events)} upcoming events in season table"})
+    if not events:
+        raise SourceFailure("no upcoming events parsed from season page")
     return events

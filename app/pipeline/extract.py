@@ -135,8 +135,8 @@ def find_event_dates(text: str, today: Optional[date] = None) -> tuple[Optional[
 
 
 RE_MONEY = re.compile(
-    r"(₹|rs\.?|inr|\$|usd|us\$)\s?([\d,]+(?:\.\d+)?)\s*(k|lakhs?|lacs?|l\b|cr(?:ores?)?|million|m\b)?"
-    r"|([\d,]+(?:\.\d+)?)\s*(k|lakhs?|lacs?|cr(?:ores?)?)\b\s*(?:inr|rupees|₹)?", re.I)
+    r"(₹|\brs\.?|\binr|\$|\busd|us\$)\s?(\d[\d,]*(?:\.\d+)?)\s*(k\b|lakhs?|lacs?|l\b|cr(?:ores?)?|million|m\b)?"
+    r"|(\d[\d,]*(?:\.\d+)?)\s*(k|lakhs?|lacs?|cr(?:ores?)?)\b\s*(?:inr|rupees|₹)?", re.I)
 
 
 def money_to_inr(cur: str, num: str, unit: str) -> float:
@@ -208,9 +208,14 @@ def find_team_size(text: str) -> str:
 
 
 def find_fee(text: str) -> str:
-    m = re.search(r"(registration|entry|participation)\s*fee[^.\n]{0,60}", text, re.I)
+    m = re.search(r"registration costs?\??\s*\n*\s*([^\n]{1,60})", text, re.I)
     if m:
-        return m.group(0).strip()
+        v = m.group(1).strip()
+        return "Free" if re.match(r"(nada|free|nothing|zero|none|no\b|₹ ?0\b)", v, re.I) else v
+    for m in re.finditer(r"(registration|entry|participation)\s*fee[^.\n]{0,60}", text, re.I):
+        v = re.sub(r"[*_`]+", "", m.group(0)).strip()
+        if re.search(r"₹|\brs\.?\s?\d|\binr\b|\$\s?\d|\d+\s*/-|\bfree\b|\bno\b", v, re.I):
+            return v
     if re.search(r"\b(free (?:registration|to (?:join|participate|register))|no (?:registration|entry) fee|free of cost)\b", text, re.I):
         return "Free"
     return ""
@@ -235,10 +240,11 @@ def find_eligibility(text: str, limit: int = 3) -> str:
     return " | ".join(hits)
 
 
-CLOSED_RE = re.compile(
-    r"(registrations? (?:are |is |have |has )?(?:now )?(?:closed|over|ended)|applications? (?:are |have |is )?(?:now )?closed|"
+CLOSED_RE = re.compile(  # multiline so 'Past Event' on its own line counts
+
+    r"(?im)(registrations? (?:are |is |have |has )?(?:now )?(?:closed|over|ended)|applications? (?:are |have |is )?(?:now )?closed|"
     r"registration has ended|this event has ended|event has ended|hackathon has ended|event (?:is )?over|"
-    r"no longer accepting|submissions? closed|applications? have ended|sold out|event ended)", re.I)
+    r"no longer accepting|submissions? closed|applications? have ended|sold out|event ended|^\s*past event\s*$)", re.I)
 CANCEL_RE = re.compile(r"\b(cancell?ed|postponed|called off)\b", re.I)
 OPEN_RE = re.compile(r"(register now|apply now|registrations? (?:are )?open|applications? (?:are )?open|apply with|"
                      r"register here|sign up|get tickets|request to join|days? left|closes in)", re.I)

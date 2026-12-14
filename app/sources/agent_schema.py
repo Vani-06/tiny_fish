@@ -39,10 +39,11 @@ RULES = (
 )
 
 
-def listing_goal(what: str, n: int, interests: list[str]) -> str:
+def listing_goal(what: str, n: int, interests: list[str] | None = None) -> str:
+    # interests are deliberately NOT part of the goal: ranking is done locally, so one agent run can be reused
+    # (cached) across different profiles — fewer paid agent calls.
     return (
         f"{what} Scroll down to load more cards until you have collected about {n} upcoming events (or the list ends). "
-        f"Prefer events related to: {', '.join(interests)}, but include others too. "
         f"For each event card collect: name, organiser, event_url, start_date, end_date, registration_deadline, mode "
         f"(online/offline/hybrid), location, prize, eligibility, team_size, fee, themes, registration_status. "
         + RULES

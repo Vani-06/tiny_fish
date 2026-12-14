@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from datetime import date
+from datetime import date, timedelta
 from typing import Optional
 
 import dateparser
@@ -17,6 +17,12 @@ def parse_date(s: str, today: Optional[date] = None) -> Optional[date]:
     s = (s or "").strip()
     if not s or s.lower() == NOT_STATED:
         return None
+    rel = re.search(r"(\d+|an?|one)\s*(hour|day|week|month)s?\s*(?:left|to go|remaining)", s, re.I)
+    if rel:
+        n = 1 if rel.group(1).lower() in ("a", "an", "one") else int(rel.group(1))
+        unit = rel.group(2).lower()
+        days = {"hour": 0, "day": n, "week": 7 * n, "month": 30 * n}[unit]
+        return (today or date.today()) + timedelta(days=days)
     if re.match(r"^\d{4}-\d{2}-\d{2}T", s):
         return X.iso_to_ist_date(s)
     if re.match(r"^\d{4}-\d{2}-\d{2}$", s):
@@ -62,6 +68,12 @@ def classify_type(name: str, text: str) -> str:
     return "other"
 
 
+def clean_name(s: str) -> str:
+    s = re.sub(r"\s*[|·–-]\s*(luma|hack2skill|devfolio|unstop|home)\s*$", "", (s or "").strip(), flags=re.I)
+    s = re.sub(r"[*_#`]+", "", s)
+    return s.strip(" |·–-:\t")
+
+
 def clean(s: str) -> str:
     s = re.sub(r"\s+", " ", (s or "")).strip()
     return s if s else NOT_STATED
@@ -88,7 +100,7 @@ def normalise(raw: RawEvent, today: Optional[date] = None) -> Event:
         region = NOT_STATED
     themes = list(dict.fromkeys([t for t in raw.themes if t and t.lower() != "no restrictions"] +
                                 tag_themes(raw.name, " ".join(raw.themes), raw.page_text[:4000])))
-    name = clean(raw.name)
+    name = clean(clean_name(raw.name))
     return Event(
         id=event_id(name, s.isoformat() if s else ""),
         event_name=name,

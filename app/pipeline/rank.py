@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import re
 
 from app.models import NOT_STATED, Event, ScanRequest
 from app.pipeline.extract import prize_value_inr
@@ -9,6 +10,22 @@ from app.pipeline.taxonomy import keyword_hits
 
 ELIG_PTS = {"eligible": 15, "likely eligible": 10, "unclear": 5, "not eligible": 0}
 STATUS_ORDER = {"open": 0, "unverified": 1, "closed": 2, "cancelled": 3}
+
+
+INDIA = re.compile(r"\b(india|IN)\b|bengaluru|bangalore|chennai|mumbai|delhi|hyderabad|pune|kolkata|vellore|punjab|"
+                   r"goa|odisha|kerala|tamil|karnataka|gujarat|rajasthan|uttar|madhya|haryana|telangana|andhra|bihar|"
+                   r"assam|noida|gurugram|gurgaon|jaipur|lucknow|kochi|coimbatore|chandigarh|bhubaneswar|vadodara|ahmedabad",
+                   re.I)
+ABROAD = re.compile(r",\s*(US|CA|GB|UK|DE|FR|SG|AU|TH|AE|JP|NL|IE|MX|BR|ES|IT)\s*$|thailand|singapore|\busa\b|canada|"
+                    r"united states|united kingdom|chiang ?mai|dubai|london|toronto|california", re.I)
+
+
+def is_abroad(ev: Event) -> bool:
+    if ev.mode == "online":
+        return False
+    loc = f"{ev.venue} {ev.event_name}" if ev.venue != NOT_STATED else ev.event_name
+    return bool(ABROAD.search(ev.venue if ev.venue != NOT_STATED else "") or
+                (ABROAD.search(loc) and not INDIA.search(loc)))
 
 
 def score(ev: Event, req: ScanRequest) -> None:
@@ -50,11 +67,18 @@ def score(ev: Event, req: ScanRequest) -> None:
     if req.region and req.region.lower() in (ev.venue + " " + ev.region).lower():
         effort = min(10, effort + 4)
 
+    abroad = is_abroad(ev)
+    penalty = 0
+    if abroad:
+        effort, penalty = 0, -10
+    if req.mode != "any" and ev.mode not in (req.mode, NOT_STATED):
+        effort, penalty = 0, penalty - 12
+
     elig = ELIG_PTS[ev.eligibility_label]
-    total = interest + urgency + prize + effort + elig
+    total = max(0.0, interest + urgency + prize + effort + elig + penalty)
     ev.score = round(total, 1)
     ev.score_breakdown = {"interest": round(interest, 1), "urgency": urgency, "prize": round(prize, 1),
-                          "effort_fit": round(effort, 1), "eligibility": elig}
+                          "effort_fit": round(effort, 1), "eligibility": elig, "penalty": penalty}
     why = []
     why.append(f"matches {', '.join(matched + extra_hit)}" if matched or extra_hit else "no direct interest match")
     if d is not None and d >= 0:
@@ -63,6 +87,10 @@ def score(ev: Event, req: ScanRequest) -> None:
         why.append(f"prize {ev.prize_pool}")
     if ev.mode != NOT_STATED:
         why.append(ev.mode)
+    if abroad:
+        why.append(f"on-site abroad ({ev.venue}) — travel needed")
+    if req.mode != "any" and ev.mode not in (req.mode, NOT_STATED):
+        why.append(f"not {req.mode} (you prefer {req.mode})")
     why.append(ev.eligibility_label)
     ev.rank_reason = "; ".join(why)
 

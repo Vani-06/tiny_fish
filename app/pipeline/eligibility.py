@@ -6,9 +6,9 @@ import re
 from app.models import NOT_STATED, Event, Profile
 
 OPEN_ALL = re.compile(r"(open to all|open for all|anyone can|all (?:college )?students|students (?:from|of) any|"
-                      r"any (?:college|university|institution)|across (?:india|the country|the globe)|no restrictions on "
+                      r"any (?:college|university|institution)|across (?:india|the globe)|no restrictions on "
                       r"(?:who|participants)|students (?:and|&) professionals|open to everyone|everyone is welcome|"
-                      r"pan[- ]india|worldwide|global participants|all are welcome)", re.I)
+                      r"pan[- ]india|worldwide|global participants|all are welcome|anywhere in india|from anywhere|across india)", re.I)
 STUDENTS = re.compile(r"\b(students?|undergrad(?:uate)?s?|b\.?tech|b\.?e\.?|college|university|engineering)\b", re.I)
 WOMEN_ONLY = re.compile(r"(women[- ]only|only (?:for )?women|female[- ]only|girls only|exclusively for (?:women|female|girls)|"
                         r"for women in tech|all[- ]women|women participants only)", re.I)

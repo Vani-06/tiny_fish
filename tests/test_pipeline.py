@@ -154,3 +154,20 @@ def test_ics_and_csv():
     csv = export.to_csv(res)
     assert "event_name" in csv.splitlines()[0] and "Test Hack" in csv
     assert "Test Hack" in export.to_digest(res)
+
+
+def test_relative_deadline_from_listing():
+    assert normalize.parse_date("6 days left", TODAY) == date(2026, 12, 20)
+    assert normalize.parse_date("1 month left", TODAY) == date(2027, 1, 13)
+
+
+def test_cookie_gate_is_not_a_live_page():
+    from app.pipeline.verify import GATE
+    assert GATE.search("Error: Cookies Disabled ... please enable cookies and Refresh the page.")
+
+
+def test_mode_preference_penalises_mismatch():
+    on = ev(event_name="Online CTF", themes=["Security"], status="open", days_left=10, id="on", mode="online")
+    off = ev(event_name="Onsite CTF", themes=["Security"], status="open", days_left=10, id="off", mode="on-site")
+    r = rank.rank([on, off], ScanRequest(interests=["Security"], mode="online"))
+    assert r[0].id == "on" and "not online" in r[1].rank_reason

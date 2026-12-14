@@ -128,7 +128,7 @@ const bcls = (v) => "b-" + (v || "").split(" ")[0];
 function card(e, i) {
   const bd = e.score_breakdown || {};
   const colors = { interest: "#2f6fec", urgency: "#e5484d", prize: "#f5a524", effort_fit: "#12a594", eligibility: "#8e4ec6" };
-  const bar = Object.entries(bd).map(([k, v]) => `<i title="${k} ${v}" style="width:${v}%;background:${colors[k]}"></i>`).join("");
+  const bar = Object.entries(bd).filter(([k, v]) => v > 0 && colors[k]).map(([k, v]) => `<i title="${k} ${v}" style="width:${v}%;background:${colors[k]}"></i>`).join("");
   const dl = e.days_left == null ? "" : e.days_left >= 0 ? `<b>${e.days_left}d left</b>` : "";
   return `<div class="card">
     <div>

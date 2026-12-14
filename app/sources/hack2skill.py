@@ -20,7 +20,7 @@ def _ok(u: str) -> bool:
     if "hack2skill.com" not in u:
         return False
     if any(b in u for b in ("listing", "login", "signup", "/blog", "/about", "/contact", "privacy", "terms", ".png", ".jpg",
-                            "/partner", "/careers", "/pricing", "/host")):
+                            "/partner", "/careers", "/pricing", "/host", "cookie", "policy", "refund", "/faq")):
         return False
     return bool(re.search(r"hack2skill\.com/(hack/|event/|[a-z0-9-]{6,}/?$)", u)) or "vision.hack2skill.com" in u
 

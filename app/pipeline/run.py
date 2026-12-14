@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import time
 import uuid
 from collections import Counter
@@ -70,7 +71,8 @@ async def run_scan(req: ScanRequest, emit: Emit) -> dict:
             events.append(normalize.normalise(r, today))
         except Exception:
             continue
-    events = [e for e in events if normalize.in_window(e, req.window_start, req.window_end)]
+    events = [e for e in events if normalize.in_window(e, req.window_start, req.window_end)
+              and not re.search(r"sample listing|test event|dummy event", e.event_name, re.I)]
     events, merged = dedup.dedupe(events)
     await emit({"type": "stage", "stage": 4, "msg": f"{len(events)} distinct events after merging {merged} duplicates"})
 

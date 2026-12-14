@@ -13,6 +13,9 @@ from app.pipeline import extract as X
 from app.sources.base import fill_from_text
 from app.tinyfish.client import TinyFish
 
+import re
+GATE = re.compile(r"enable cookies|cookies disabled|enable javascript|checking your browser|verify you are human|"
+                  r"access denied|just a moment", re.I)
 DEAD = {"page_not_found", "target_http_error", "invalid_url", "invalid_redirect_url", "target_unreachable"}
 BLOCKED = {"bot_blocked", "login_required", "timeout", "proxy_error", "empty_content", "TIMEOUT", "NETWORK"}
 
@@ -80,6 +83,10 @@ async def verify(tf: TinyFish, events: list[Event], today: Optional[date] = None
     for ev in events:
         r = by_url.get(ev.registration_url)
         text = (r.get("text") or "") if r else ""
+        if text and GATE.search(text[:3000]) and len(text) < 3000:
+            # cookie / JS / bot interstitial: the page did not really load
+            err_by_url[ev.registration_url] = "bot_blocked"
+            r, text = None, ""
         if r and text:
             # enrich empty fields from the live registration page (never overwrite source values)
             tmp = RawEvent(platform="", source_url="", name=ev.event_name,
