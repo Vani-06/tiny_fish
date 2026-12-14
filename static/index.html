@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hackathon Radar</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">📡 <b>Hackathon Radar</b> <span class="muted">live hackathons a VIT student can actually join · powered by TinyFish</span></div>
+  <div id="keyState" class="pill"></div>
+</header>
+
+<main class="layout">
+  <aside class="panel" id="formPanel">
+    <form id="scanForm">
+      <h3>Interests</h3>
+      <div id="interestBox" class="chips"></div>
+      <label>Extra keywords <input id="extra" placeholder="e.g. gemini, flutter (comma-separated)"></label>
+
+      <h3>Time window</h3>
+      <div class="row">
+        <label>From <input type="date" id="wStart"></label>
+        <label>To <input type="date" id="wEnd"></label>
+      </div>
+
+      <h3>Mode &amp; location</h3>
+      <div class="row">
+        <label>Mode
+          <select id="mode"><option value="any">Any</option><option value="online">Online</option>
+            <option value="hybrid">Hybrid</option><option value="on-site">On-site</option></select></label>
+        <label>Region <input id="region" placeholder="e.g. Chennai"></label>
+      </div>
+
+      <h3>Student profile</h3>
+      <label>Institution <input id="inst" value="VIT Vellore" required></label>
+      <div class="row">
+        <label>Year <select id="year"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option></select></label>
+        <label>Team size <input type="number" id="team" min="1" max="10" value="3"></label>
+      </div>
+      <label>Gender (only used for women-only events)
+        <select id="gender"><option value="">Prefer not to say</option><option value="female">Female</option>
+          <option value="male">Male</option><option value="non-binary">Non-binary</option></select></label>
+
+      <h3>Sources</h3>
+      <div id="sourceBox" class="chips"></div>
+
+      <button type="submit" id="go">Scan the live web</button>
+      <p class="muted small">Read-only: never logs in or registers you. Each scan uses free TinySearch/TinyFetch plus at most <span id="agentCap">4</span> paid TinyAgent runs.</p>
+    </form>
+  </aside>
+
+  <section class="content">
+    <div id="progress" class="panel hidden">
+      <div class="progress-head"><b id="progTitle">Scanning…</b><span id="timer" class="muted"></span></div>
+      <div id="sourceStatus" class="source-grid"></div>
+      <ol id="log" class="log"></ol>
+    </div>
+
+    <div id="summary" class="panel hidden"></div>
+
+    <div id="toolbar" class="panel hidden">
+      <div class="tabs"><button data-view="list" class="tab active">List</button><button data-view="calendar" class="tab">Calendar</button><button data-view="digest" class="tab">Digest</button></div>
+      <div class="filters">
+        <select id="fStatus"><option value="">All statuses</option><option>open</option><option>unverified</option><option>closed</option><option>cancelled</option></select>
+        <select id="fElig"><option value="">All eligibility</option><option>eligible</option><option>likely eligible</option><option>unclear</option><option>not eligible</option></select>
+        <select id="fMode"><option value="">Any mode</option><option>online</option><option>hybrid</option><option>on-site</option><option>not stated</option></select>
+        <select id="fSource"><option value="">All sources</option></select>
+        <select id="fType"><option value="">All types</option><option>hackathon</option><option>competition</option><option>workshop</option><option>conference</option><option>other</option></select>
+        <input id="fText" placeholder="Search…">
+      </div>
+      <div class="exports" id="exports"></div>
+    </div>
+
+    <div id="results"></div>
+    <div id="empty" class="panel">
+      <h2>How it works</h2>
+      <ol>
+        <li><b>Discover</b> — Devfolio, Unstop, Luma, MLH, Hack2skill and college fest sites found live via TinySearch.</li>
+        <li><b>Extract</b> — TinyFetch reads pages; TinyAgent drives a real browser where listings need scrolling/JS.</li>
+        <li><b>Normalise &amp; merge</b> — dates to IST, duplicates merged, every source link kept.</li>
+        <li><b>Verify</b> — every registration link is re-opened live; past or closed events are never shown as open.</li>
+        <li><b>Rank</b> — by your interests, deadline urgency, prize and effort, with eligibility for <i>your</i> profile.</li>
+      </ol>
+      <p class="muted">Information is time-stamped and informational. Always confirm on the official page before acting.</p>
+    </div>
+  </section>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>
