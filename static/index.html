@@ -4,89 +4,146 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hackathon Radar</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-<header class="top">
-  <div class="brand">📡 <b>Hackathon Radar</b> <span class="muted">live hackathons a VIT student can actually join · powered by TinyFish</span></div>
-  <div id="keyState" class="pill"></div>
-</header>
+<div class="app">
 
-<main class="layout">
-  <aside class="panel" id="formPanel">
-    <form id="scanForm">
-      <h3>Interests</h3>
-      <div id="interestBox" class="chips"></div>
-      <label>Extra keywords <input id="extra" placeholder="e.g. gemini, flutter (comma-separated)"></label>
-
-      <h3>Time window</h3>
-      <div class="row">
-        <label>From <input type="date" id="wStart"></label>
-        <label>To <input type="date" id="wEnd"></label>
-      </div>
-
-      <h3>Mode &amp; location</h3>
-      <div class="row">
-        <label>Mode
-          <select id="mode"><option value="any">Any</option><option value="online">Online</option>
-            <option value="hybrid">Hybrid</option><option value="on-site">On-site</option></select></label>
-        <label>Region <input id="region" placeholder="e.g. Chennai"></label>
-      </div>
-
-      <h3>Student profile</h3>
-      <label>Institution <input id="inst" value="VIT Vellore" required></label>
-      <div class="row">
-        <label>Year <select id="year"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option></select></label>
-        <label>Team size <input type="number" id="team" min="1" max="10" value="3"></label>
-      </div>
-      <label>Gender (only used for women-only events)
-        <select id="gender"><option value="">Prefer not to say</option><option value="female">Female</option>
-          <option value="male">Male</option><option value="non-binary">Non-binary</option></select></label>
-
-      <h3>Sources</h3>
-      <div id="sourceBox" class="chips"></div>
-
-      <button type="submit" id="go">Scan the live web</button>
-      <p class="muted small">Read-only: never logs in or registers you. Each scan uses free TinySearch/TinyFetch plus at most <span id="agentCap">4</span> paid TinyAgent runs.</p>
-    </form>
-  </aside>
-
-  <section class="content">
-    <div id="progress" class="panel hidden">
-      <div class="progress-head"><b id="progTitle">Scanning…</b><span id="timer" class="muted"></span></div>
-      <div id="sourceStatus" class="source-grid"></div>
-      <ol id="log" class="log"></ol>
+  <!-- ===== top bar ===== -->
+  <header class="topbar">
+    <div class="hello">
+      <div class="avatar">📡</div>
+      <div><b>Hello, VIT hacker</b><span id="todayLabel"></span></div>
     </div>
+    <div class="brandword">Hackathon<br><i>Radar</i></div>
+    <div id="keyState" class="keypill"></div>
+  </header>
 
-    <div id="summary" class="panel hidden"></div>
+  <div class="layout">
+    <!-- ===== left: profile / scan form ===== -->
+    <aside class="side">
+      <form id="scanForm" class="sheet">
+        <div class="sheet-title">Your profile</div>
 
-    <div id="toolbar" class="panel hidden">
-      <div class="tabs"><button data-view="list" class="tab active">List</button><button data-view="calendar" class="tab">Calendar</button><button data-view="digest" class="tab">Digest</button></div>
-      <div class="filters">
-        <select id="fStatus"><option value="">All statuses</option><option>open</option><option>unverified</option><option>closed</option><option>cancelled</option></select>
-        <select id="fElig"><option value="">All eligibility</option><option>eligible</option><option>likely eligible</option><option>unclear</option><option>not eligible</option></select>
-        <select id="fMode"><option value="">Any mode</option><option>online</option><option>hybrid</option><option>on-site</option><option>not stated</option></select>
-        <select id="fSource"><option value="">All sources</option></select>
-        <select id="fType"><option value="">All types</option><option>hackathon</option><option>competition</option><option>workshop</option><option>conference</option><option>other</option></select>
-        <input id="fText" placeholder="Search…">
-      </div>
-      <div class="exports" id="exports"></div>
-    </div>
+        <div class="lbl">Interests</div>
+        <div id="interestBox" class="pills"></div>
+        <input id="extra" class="field" placeholder="Extra keywords — gemini, flutter…">
 
-    <div id="results"></div>
-    <div id="empty" class="panel">
-      <h2>How it works</h2>
-      <ol>
-        <li><b>Discover</b> — Devfolio, Unstop, Luma, MLH, Hack2skill and college fest sites found live via TinySearch.</li>
-        <li><b>Extract</b> — TinyFetch reads pages; TinyAgent drives a real browser where listings need scrolling/JS.</li>
-        <li><b>Normalise &amp; merge</b> — dates to IST, duplicates merged, every source link kept.</li>
-        <li><b>Verify</b> — every registration link is re-opened live; past or closed events are never shown as open.</li>
-        <li><b>Rank</b> — by your interests, deadline urgency, prize and effort, with eligibility for <i>your</i> profile.</li>
-      </ol>
-      <p class="muted">Information is time-stamped and informational. Always confirm on the official page before acting.</p>
-    </div>
-  </section>
-</main>
+        <div class="lbl">Time window</div>
+        <div class="two">
+          <input type="date" id="wStart" class="field">
+          <input type="date" id="wEnd" class="field">
+        </div>
+
+        <div class="lbl">Mode &amp; region</div>
+        <div class="seg" id="modeSeg">
+          <button type="button" data-v="any" class="on">Any</button><button type="button" data-v="online">Online</button><button type="button" data-v="hybrid">Hybrid</button><button type="button" data-v="on-site">On-site</button>
+        </div>
+        <input type="hidden" id="mode" value="any">
+        <input id="region" class="field" placeholder="Preferred city — e.g. Chennai">
+
+        <div class="lbl">About you</div>
+        <input id="inst" class="field" value="VIT Vellore" required>
+        <div class="two">
+          <label class="mini">Year
+            <select id="year" class="field"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option></select></label>
+          <label class="mini">Team size
+            <input type="number" id="team" min="1" max="10" value="3" class="field"></label>
+        </div>
+        <label class="mini">Gender <span class="hint">(only for women-only events)</span>
+          <select id="gender" class="field"><option value="">Prefer not to say</option><option value="female">Female</option><option value="male">Male</option><option value="non-binary">Non-binary</option></select></label>
+
+        <div class="lbl">Sources</div>
+        <div id="sourceBox" class="pills"></div>
+
+        <button type="submit" id="go" class="cta"><span>Scan the live web</span><i>→</i></button>
+        <p class="fine">Read-only — never logs in or registers you. Free TinySearch/TinyFetch + at most <b id="agentCap">4</b> TinyAgent runs per scan.</p>
+      </form>
+    </aside>
+
+    <!-- ===== right: results ===== -->
+    <main class="main">
+      <!-- hero -->
+      <section class="hero">
+        <div class="hero-text">
+          <h1>Today's<br>Radar</h1>
+          <p id="heroSub">Find hackathons you can actually join — verified live, ranked for you.</p>
+          <div id="heroStats" class="hero-stats"></div>
+        </div>
+        <svg class="flower" viewBox="0 0 200 200" aria-hidden="true">
+          <defs>
+            <radialGradient id="pg" cx="35%" cy="30%" r="80%">
+              <stop offset="0" stop-color="#ffe19a"/><stop offset=".55" stop-color="#ffb43d"/><stop offset="1" stop-color="#f08a00"/>
+            </radialGradient>
+            <radialGradient id="cg" cx="40%" cy="35%" r="70%">
+              <stop offset="0" stop-color="#fff0c2"/><stop offset="1" stop-color="#ffb43d"/>
+            </radialGradient>
+            <filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="8" stdDeviation="7" flood-color="#6b3d00" flood-opacity=".28"/></filter>
+          </defs>
+          <g filter="url(#sh)" transform="translate(100 100)">
+            <g id="petals">
+              <ellipse rx="30" ry="58" cy="-44" fill="url(#pg)"/>
+              <ellipse rx="30" ry="58" cy="-44" fill="url(#pg)" transform="rotate(60)"/>
+              <ellipse rx="30" ry="58" cy="-44" fill="url(#pg)" transform="rotate(120)"/>
+              <ellipse rx="30" ry="58" cy="-44" fill="url(#pg)" transform="rotate(180)"/>
+              <ellipse rx="30" ry="58" cy="-44" fill="url(#pg)" transform="rotate(240)"/>
+              <ellipse rx="30" ry="58" cy="-44" fill="url(#pg)" transform="rotate(300)"/>
+            </g>
+            <circle r="30" fill="url(#cg)"/>
+          </g>
+        </svg>
+      </section>
+
+      <!-- day strip -->
+      <section id="dayStrip" class="days hidden"></section>
+
+      <!-- progress -->
+      <section id="progress" class="block hidden">
+        <div class="block-head"><h2 id="progTitle">Scanning…</h2><span id="timer" class="timer"></span></div>
+        <div id="sourceStatus" class="src-grid"></div>
+        <details class="logbox"><summary>Live agent log</summary><ol id="log" class="log"></ol></details>
+      </section>
+
+      <!-- summary -->
+      <section id="summary" class="block hidden"></section>
+
+      <!-- toolbar -->
+      <section id="toolbar" class="block hidden">
+        <div class="block-head"><h2>Your Radar</h2><div class="exports" id="exports"></div></div>
+        <div class="filters">
+          <select id="fStatus" class="field"><option value="">All statuses</option><option>open</option><option>unverified</option><option>closed</option><option>cancelled</option></select>
+          <select id="fElig" class="field"><option value="">All eligibility</option><option>eligible</option><option>likely eligible</option><option>unclear</option><option>not eligible</option></select>
+          <select id="fMode" class="field"><option value="">Any mode</option><option>online</option><option>hybrid</option><option>on-site</option><option>not stated</option></select>
+          <select id="fSource" class="field"><option value="">All sources</option></select>
+          <select id="fType" class="field"><option value="">All types</option><option>hackathon</option><option>competition</option><option>workshop</option><option>conference</option><option>other</option></select>
+          <input id="fText" class="field" placeholder="Search…">
+        </div>
+        <div id="dayFilterNote" class="daynote hidden"></div>
+      </section>
+
+      <div id="results" class="cards"></div>
+
+      <section id="empty" class="how">
+        <div class="how-card c-orange"><span class="tag">Step 1</span><h3>Discover</h3><p>Devfolio, Unstop, Luma, MLH, Hack2skill and college fest sites — found live with TinySearch.</p></div>
+        <div class="how-card c-blue"><span class="tag">Step 2</span><h3>Extract</h3><p>TinyFetch reads pages; a TinyAgent browser handles listings that need scrolling.</p></div>
+        <div class="how-card c-pink"><span class="tag">Step 3</span><h3>Verify</h3><p>Every registration link re-opened live. Past or closed events are never shown as open.</p></div>
+        <div class="how-card c-mint"><span class="tag">Step 4</span><h3>Rank for you</h3><p>Interests, deadline urgency, prize and effort — plus eligibility for <i>your</i> profile.</p></div>
+      </section>
+      <div class="spacer"></div>
+    </main>
+  </div>
+
+  <!-- floating pill nav (view switcher) -->
+  <nav id="dock" class="dock hidden">
+    <button data-view="list" class="on" title="List"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>List</span></button>
+    <button data-view="calendar" title="Calendar"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/></svg><span>Calendar</span></button>
+    <button data-view="digest" title="Digest"><svg viewBox="0 0 24 24"><path d="M5 19V9M12 19V5M19 19v-7"/></svg><span>Digest</span></button>
+    <button data-view="top" title="Profile"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Profile</span></button>
+  </nav>
+</div>
 <script src="/static/app.js"></script>
 </body>
 </html>

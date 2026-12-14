@@ -1,35 +1,52 @@
 // Hackathon Radar UI — vanilla JS. Streams scan progress from /api/scan/stream (SSE over POST).
 const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-let RESULT = null, VIEW = "list", timerId = null;
+let RESULT = null, VIEW = "list", DAY = null, timerId = null;
+const COLORS = ["c-orange", "c-blue", "c-pink", "c-mint", "c-lav", "c-lemon"];
+const NS = "not stated";
 
-function iso(d) { return d.toISOString().slice(0, 10); }
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 function load(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }
+const fmtDate = (s) => (!s || s === NS) ? NS : new Date(s + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 
 async function init() {
-  const meta = await fetch("/api/meta").then((r) => r.json());
+  $("#todayLabel").textContent = "Today " + new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  let meta = { interests: [], sources: {}, api_key_configured: false, max_agent_runs: 4 };
+  try { meta = await fetch("/api/meta").then((r) => r.json()); } catch (e) {}
   const ks = $("#keyState");
-  ks.textContent = meta.api_key_configured ? "TinyFish key ✓" : "TinyFish key missing — add to .env";
-  ks.className = "pill " + (meta.api_key_configured ? "ok" : "bad");
+  ks.textContent = meta.api_key_configured ? "TinyFish connected" : "TinyFish key missing";
+  ks.className = "keypill " + (meta.api_key_configured ? "ok" : "bad");
   $("#agentCap").textContent = meta.max_agent_runs;
+
   const saved = load("hr_form") || {};
   const sel = new Set(saved.interests || ["AI/ML", "Web"]);
-  $("#interestBox").innerHTML = meta.interests.map((t) => `<span class="chip ${sel.has(t) ? "on" : ""}" data-v="${esc(t)}">${esc(t)}</span>`).join("");
+  $("#interestBox").innerHTML = meta.interests.map((t) => `<span class="pill ${sel.has(t) ? "on" : ""}" data-v="${esc(t)}">${esc(t)}</span>`).join("");
   const srcSel = new Set(saved.sources || Object.keys(meta.sources));
-  $("#sourceBox").innerHTML = Object.entries(meta.sources).map(([k, v]) => `<span class="chip ${srcSel.has(k) ? "on" : ""}" data-v="${k}">${esc(v)}</span>`).join("");
-  document.querySelectorAll(".chips").forEach((box) => box.addEventListener("click", (e) => { if (e.target.classList.contains("chip")) e.target.classList.toggle("on"); }));
-  const t = new Date(); const e = new Date(Date.now() + 60 * 864e5);
+  $("#sourceBox").innerHTML = Object.entries(meta.sources).map(([k, v]) => `<span class="pill ${srcSel.has(k) ? "on" : ""}" data-v="${k}">${esc(v)}</span>`).join("");
+  $$(".pills").forEach((box) => box.addEventListener("click", (e) => { if (e.target.classList.contains("pill")) e.target.classList.toggle("on"); }));
+
+  $("#modeSeg").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    $$("#modeSeg button").forEach((x) => x.classList.toggle("on", x === b)); $("#mode").value = b.dataset.v;
+  });
+  const t = new Date(), e = new Date(Date.now() + 60 * 864e5);
   $("#wStart").value = iso(t); $("#wEnd").value = iso(e);
-  for (const k of ["extra", "mode", "region", "inst", "year", "team", "gender"]) if (saved[k] != null) $("#" + k).value = saved[k];
+  for (const k of ["extra", "region", "inst", "year", "team", "gender"]) if (saved[k] != null) $("#" + k).value = saved[k];
+  if (saved.mode) $$("#modeSeg button").forEach((x) => { x.classList.toggle("on", x.dataset.v === saved.mode); if (x.dataset.v === saved.mode) $("#mode").value = saved.mode; });
+
   $("#scanForm").addEventListener("submit", (ev) => { ev.preventDefault(); scan(); });
-  document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => {
-    document.querySelectorAll(".tab").forEach((x) => x.classList.remove("active")); b.classList.add("active"); VIEW = b.dataset.view; render();
-  }));
+  $("#dock").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.view === "top") { $("#scanForm").scrollIntoView({ behavior: "smooth" }); return; }
+    $$("#dock button").forEach((x) => x.classList.toggle("on", x === b)); VIEW = b.dataset.view; render();
+    $("#toolbar").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
   ["#fStatus", "#fElig", "#fMode", "#fSource", "#fType", "#fText"].forEach((s) => $(s).addEventListener("input", render));
 }
 
-function chips(sel) { return [...document.querySelectorAll(sel + " .chip.on")].map((c) => c.dataset.v); }
+const chips = (sel) => $$(sel + " .pill.on").map((c) => c.dataset.v);
 
 function body() {
   const f = { interests: chips("#interestBox"), sources: chips("#sourceBox"), extra: $("#extra").value, mode: $("#mode").value,
@@ -42,10 +59,10 @@ function body() {
   };
 }
 
+// ---------------- scanning ----------------
 const SRC_STATE = {};
 function drawSources() {
-  $("#sourceStatus").innerHTML = Object.entries(SRC_STATE).map(([k, s]) =>
-    `<div class="src ${s.cls}"><b>${esc(s.label)}</b><span class="st">${esc(s.text)}</span></div>`).join("");
+  $("#sourceStatus").innerHTML = Object.values(SRC_STATE).map((s) => `<div class="src ${s.cls}"><b>${esc(s.label)}</b><span>${esc(s.text)}</span></div>`).join("");
 }
 function log(msg) { const li = document.createElement("li"); li.textContent = msg; $("#log").prepend(li); }
 
@@ -53,15 +70,16 @@ async function scan() {
   const b = body();
   if (!b.interests.length) { alert("Pick at least one interest"); return; }
   if (!b.sources.length) { alert("Pick at least one source"); return; }
-  $("#go").disabled = true; $("#go").textContent = "Scanning live web…";
+  $("#go").disabled = true; $("#go span").textContent = "Scanning the live web…";
   $("#empty").classList.add("hidden"); $("#progress").classList.remove("hidden"); $("#log").innerHTML = "";
   $("#progTitle").textContent = "Scanning…";
+  $("#progress").scrollIntoView({ behavior: "smooth", block: "start" });
   for (const k in SRC_STATE) delete SRC_STATE[k];
   const t0 = Date.now(); clearInterval(timerId);
   timerId = setInterval(() => ($("#timer").textContent = Math.round((Date.now() - t0) / 1000) + "s"), 500);
   try {
     const resp = await fetch("/api/scan/stream", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
-    if (!resp.ok) { const t = await resp.text(); throw new Error(t); }
+    if (!resp.ok) throw new Error(await resp.text());
     const reader = resp.body.getReader(); const dec = new TextDecoder(); let buf = "";
     while (true) {
       const { value, done } = await reader.read(); if (done) break;
@@ -73,119 +91,160 @@ async function scan() {
         handle(JSON.parse(line.slice(5)));
       }
     }
-  } catch (err) { log("Error: " + err.message); $("#progTitle").textContent = "Scan failed"; }
-  clearInterval(timerId); $("#go").disabled = false; $("#go").textContent = "Scan the live web";
+  } catch (err) { log("Error: " + err.message); $("#progTitle").textContent = "Scan failed — " + err.message.slice(0, 120); }
+  clearInterval(timerId); $("#go").disabled = false; $("#go span").textContent = "Scan the live web";
 }
 
 function handle(ev) {
   switch (ev.type) {
     case "stage": log(`Stage ${ev.stage}: ${ev.msg}`); $("#progTitle").textContent = ev.msg; break;
-    case "source_start": SRC_STATE[ev.source] = { label: ev.label, cls: "", text: "running…" }; drawSources(); break;
+    case "source_start": SRC_STATE[ev.source] = { label: ev.label, cls: "run", text: "starting…" }; drawSources(); break;
     case "source_info": if (SRC_STATE[ev.source]) SRC_STATE[ev.source].text = ev.msg; drawSources(); log(`${ev.source}: ${ev.msg}`); break;
     case "source_done": Object.assign(SRC_STATE[ev.source], { cls: "ok", text: `✓ ${ev.found} listings · ${ev.seconds}s` }); drawSources(); break;
     case "source_failed": Object.assign(SRC_STATE[ev.source], { cls: "failed", text: `✗ ${ev.reason}` }); drawSources(); log(`${ev.source} failed: ${ev.reason}`); break;
-    case "agent_progress": log(`TinyAgent (${ev.label}): ${ev.msg}`); break;
+    case "agent_progress": log(`TinyAgent (${ev.label}): ${ev.msg}`);
+      for (const s of Object.values(SRC_STATE)) if (s.label === ev.label && s.cls === "run") { s.text = "🤖 " + ev.msg; drawSources(); }
+      break;
     case "warn": log("⚠ " + ev.msg); break;
     case "error": log("Error: " + ev.msg); $("#progTitle").textContent = "Scan failed"; break;
-    case "result": RESULT = ev.result; $("#progTitle").textContent = `Done in ${RESULT.stats.seconds}s`; showResult(); break;
+    case "result": RESULT = ev.result; DAY = null; $("#progTitle").textContent = `Done in ${RESULT.stats.seconds}s`; showResult(); break;
   }
 }
 
+// ---------------- results ----------------
 function showResult() {
   const r = RESULT, s = r.stats, tf = s.tinyfish;
-  $("#summary").classList.remove("hidden"); $("#toolbar").classList.remove("hidden");
-  const cov = Object.values(r.coverage).map((c) => `<span>${c.status === "ok" ? "✅" : "❌"} ${esc(c.label)}: ${c.status === "ok" ? c.found + " listings" : esc(c.reason)}</span>`).join("");
-  const counts = Object.entries(r.source_counts).map(([k, v]) => `${esc(k)} ${v}`).join(" · ");
+  ["#summary", "#toolbar", "#dock", "#dayStrip"].forEach((x) => $(x).classList.remove("hidden"));
+  $("#heroSub").textContent = `For ${r.request.interests.join(" + ")} · ${fmtDate(r.request.window_start)} → ${fmtDate(r.request.window_end)}`;
+  $("#heroStats").innerHTML = `<span class="hstat"><b>${s.open}</b>open now</span><span class="hstat"><b>${s.total}</b>events</span><span class="hstat"><b>${Object.keys(r.source_counts).length}</b>sources</span>`;
+  const cov = Object.values(r.coverage).map((c) => `<span class="covp ${c.status === "ok" ? "" : "bad"}" title="${esc(c.reason || "")}">${c.status === "ok" ? "✓" : "✗"} ${esc(c.label)} · ${c.status === "ok" ? c.found : esc(c.reason).slice(0, 50)}</span>`).join("");
   $("#summary").innerHTML = `
-    <div class="stats">
-      <div class="stat"><b>${s.total}</b>distinct events</div>
-      <div class="stat"><b>${s.open}</b>verified open</div>
-      <div class="stat"><b>${Object.keys(r.source_counts).length}</b>sources contributing</div>
-      <div class="stat"><b>${s.merged_duplicates}</b>duplicates merged</div>
-      <div class="stat"><b>${tf.search_calls}/${tf.fetch_urls}/${tf.agent_runs}</b>TinySearch / TinyFetch URLs / TinyAgent runs</div>
+    <div class="block-head"><h2>Scan summary</h2><span class="timer">${s.seconds}s</span></div>
+    <div class="tiles">
+      <div class="tile c-mint"><b>${s.open}</b><span>verified open</span></div>
+      <div class="tile c-orange"><b>${s.total}</b><span>distinct events</span></div>
+      <div class="tile c-blue"><b>${s.merged_duplicates}</b><span>duplicates merged</span></div>
+      <div class="tile c-pink"><b>${tf.search_calls}·${tf.fetch_urls}·${tf.agent_runs}</b><span>Search · Fetch · Agent calls</span></div>
     </div>
-    <div class="cov"><b>Coverage:</b> ${cov}</div>
-    <div class="cov muted">Events per platform: ${counts || "—"} · generated ${esc(r.generated_at)} · cache hits ${tf.cache_hits}</div>
+    <div class="cov">${cov}</div>
+    <div class="meta-line">Generated ${esc(r.generated_at)} · ${tf.cache_hits} cache hits · informational — confirm on the official page before acting.</div>
     ${r.explanation ? `<div class="notice">${esc(r.explanation)}</div>` : ""}`;
-  $("#exports").innerHTML = `<b class="muted small" style="align-self:center">Export:</b>
-    <a href="/api/export/${r.scan_id}.csv">CSV</a><a href="/api/export/${r.scan_id}.json">JSON</a>
-    <a href="/api/export/${r.scan_id}.ics">Calendar (.ics)</a><button id="copyDigest">Copy digest</button>`;
+  $("#exports").innerHTML = `<a href="/api/export/${r.scan_id}.csv">CSV</a><a href="/api/export/${r.scan_id}.json">JSON</a>
+    <a href="/api/export/${r.scan_id}.ics">Calendar .ics</a><button id="copyDigest">Copy digest</button>`;
   $("#copyDigest").onclick = async () => { const t = await fetch(`/api/export/${r.scan_id}.txt`).then((x) => x.text());
     try { await navigator.clipboard.writeText(t); $("#copyDigest").textContent = "Copied ✓"; } catch (e) { alert(t); } };
   const plats = [...new Set(r.events.flatMap((e) => e.sources.map((x) => x.platform)))];
   $("#fSource").innerHTML = `<option value="">All sources</option>` + plats.map((p) => `<option>${esc(p)}</option>`).join("");
-  render();
+  drawDays(); render();
+  $("#summary").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function drawDays() {
+  const days = [];
+  for (let i = 0; i < 14; i++) days.push(new Date(Date.now() + i * 864e5));
+  const count = (ds) => RESULT.events.filter((e) => e.status === "open" && (e.registration_deadline === ds || e.start_date === ds)).length;
+  $("#dayStrip").innerHTML = days.map((d) => {
+    const ds = iso(d), n = count(ds);
+    return `<button class="day ${DAY === ds ? "on" : ""}" data-d="${ds}" title="${n} open events start or close this day">
+      <span class="star">${n ? "★" : ""}</span><small>${d.toLocaleDateString("en", { weekday: "short" })}</small><b>${d.getDate()}</b>${n ? `<span class="cnt">${n}</span>` : ""}</button>`;
+  }).join("");
+  $$("#dayStrip .day").forEach((b) => b.onclick = () => { DAY = DAY === b.dataset.d ? null : b.dataset.d; drawDays(); render(); });
 }
 
 function filtered() {
   const st = $("#fStatus").value, el = $("#fElig").value, mo = $("#fMode").value, so = $("#fSource").value, ty = $("#fType").value, q = $("#fText").value.toLowerCase();
   return RESULT.events.filter((e) => (!st || e.status === st) && (!el || e.eligibility_label === el) && (!mo || e.mode === mo) &&
     (!so || e.sources.some((x) => x.platform === so)) && (!ty || e.type === ty) &&
+    (!DAY || e.registration_deadline === DAY || e.start_date === DAY) &&
     (!q || (e.event_name + " " + e.organiser + " " + e.themes.join(" ")).toLowerCase().includes(q)));
 }
 
-const bcls = (v) => "b-" + (v || "").split(" ")[0];
+const initials = (s) => (s || "?").replace(/[^A-Za-z0-9 ]/g, " ").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
+const PLAT = { Devfolio: "DF", Unstop: "UN", Luma: "LU", MLH: "ML", Hack2skill: "H2", "College site": "CS" };
+
 function card(e, i) {
   const bd = e.score_breakdown || {};
-  const colors = { interest: "#2f6fec", urgency: "#e5484d", prize: "#f5a524", effort_fit: "#12a594", eligibility: "#8e4ec6" };
+  const colors = { interest: "#111014", urgency: "#e5484d", prize: "#ffffff", effort_fit: "#12a594", eligibility: "#6e56cf" };
   const bar = Object.entries(bd).filter(([k, v]) => v > 0 && colors[k]).map(([k, v]) => `<i title="${k} ${v}" style="width:${v}%;background:${colors[k]}"></i>`).join("");
-  const dl = e.days_left == null ? "" : e.days_left >= 0 ? `<b>${e.days_left}d left</b>` : "";
-  return `<div class="card">
-    <div>
-      <h4>${i + 1}. <a href="${esc(e.event_url)}" target="_blank" rel="noopener">${esc(e.event_name)}</a></h4>
-      <div class="meta">
-        <span class="badge ${bcls(e.status)}" title="${esc(e.status_reason)}">${esc(e.status)}</span>
-        <span class="badge ${bcls(e.eligibility_label)}">${esc(e.eligibility_label)}</span>
-        <span>${esc(e.type)}</span><span>🗓 ${esc(e.start_date)}${e.end_date !== e.start_date && e.end_date !== "not stated" ? " → " + esc(e.end_date) : ""}</span>
-        <span>⏳ reg. deadline: ${esc(e.registration_deadline)} ${dl}</span>
-        <span>📍 ${esc(e.mode)}${e.venue !== "not stated" ? " · " + esc(e.venue) : ""}</span>
-        <span>🏆 ${esc(e.prize_pool)}</span><span>👥 ${esc(e.team_size)}</span><span>💳 ${esc(e.fee)}</span>
+  const dl = e.days_left;
+  const bell = dl == null || dl < 0 || e.status !== "open" ? "" : `<span class="bell ${dl <= 3 ? "hot" : ""}">⏰ ${dl === 0 ? "today" : dl + "d left"}</span>`;
+  const dim = ["closed", "cancelled"].includes(e.status) ? "dim" : "";
+  const range = e.start_date === NS ? "Dates not published" : fmtDate(e.start_date) + (e.end_date !== NS && e.end_date !== e.start_date ? " – " + fmtDate(e.end_date) : "");
+  return `<article class="ev ${COLORS[i % COLORS.length]} ${dim}">
+    <div class="ev-top">
+      <div class="ev-tags">
+        <span class="tag t-${e.status}" title="${esc(e.status_reason)}">${esc(e.status)}</span>
+        <span class="tag">${esc(e.mode === NS ? "mode n/a" : e.mode)}</span>
+        <span class="tag" title="${esc(e.eligibility_reason)}">${esc(e.eligibility_label)}</span>
       </div>
-      <div class="why">Why: ${esc(e.rank_reason)}</div>
-      <div class="reason">Eligibility: ${esc(e.eligibility_reason)}</div>
-      <div class="reason">Status: ${esc(e.status_reason)} ${e.verified_at ? "· checked " + esc(e.verified_at) : ""}</div>
-      <div class="srcs" style="margin-top:6px">${e.sources.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.platform)}</a>`).join("")}
-        ${e.themes.length ? `<span class="muted small">· ${esc(e.themes.slice(0, 6).join(", "))}</span>` : ""}</div>
-      <details><summary>Details &amp; provenance</summary>
-        <div>Organiser: ${esc(e.organiser)}<br>Eligibility (as written): ${esc(e.eligibility_text)}<br>
-        Registration: <a href="${esc(e.registration_url)}" target="_blank" rel="noopener">${esc(e.registration_url)}</a><br>
-        Retrieved: ${esc(e.retrieved_at)} · Score breakdown: ${esc(JSON.stringify(bd))}</div></details>
+      <div class="score" title="${esc(JSON.stringify(bd))}"><div><b>${Math.round(e.score)}</b><small>SCORE</small></div></div>
     </div>
-    <div class="score"><b>${Math.round(e.score)}</b><span class="muted small">score</span><div class="bar">${bar}</div>
-      <a class="small" href="${esc(e.registration_url)}" target="_blank" rel="noopener">Open ↗</a></div>
-  </div>`;
+    ${bell}
+    <h3><a href="${esc(e.event_url)}" target="_blank" rel="noopener">${esc(e.event_name)}</a></h3>
+    <div class="ev-dates">🗓 ${esc(range)}</div>
+    <div class="ev-grid">
+      <div><em>Reg. closes</em> ${esc(fmtDate(e.registration_deadline))}</div>
+      <div><em>Prize</em> ${esc(e.prize_pool)}</div>
+      <div><em>Team</em> ${esc(e.team_size)}</div>
+      <div><em>Fee</em> ${esc(e.fee)}</div>
+      <div title="${esc(e.venue)}"><em>Where</em> ${esc(e.venue !== NS ? e.venue : e.region)}</div>
+      <div><em>Type</em> ${esc(e.type)}</div>
+    </div>
+    <div class="why"><b>Why:</b> ${esc(e.rank_reason)}</div>
+    <div class="bar">${bar}</div>
+    <details><summary>Eligibility, status &amp; provenance</summary><div>
+      <b>Eligibility:</b> ${esc(e.eligibility_reason)}<br>
+      <b>As written:</b> ${esc(e.eligibility_text)}<br>
+      <b>Status:</b> ${esc(e.status_reason)}${e.verified_at ? " · checked " + esc(e.verified_at) : ""}<br>
+      <b>Sources:</b> ${e.sources.map((s) => `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.platform)}</a>`).join(", ")}<br>
+      <b>Retrieved:</b> ${esc(e.retrieved_at)}${e.themes.length ? "<br><b>Themes:</b> " + esc(e.themes.join(", ")) : ""}
+    </div></details>
+    <div class="ev-foot">
+      <div class="org"><span class="org-av">${esc(initials(e.organiser !== NS ? e.organiser : e.event_name))}</span>
+        <div><small>organiser</small><b title="${esc(e.organiser)}">${esc(e.organiser !== NS ? e.organiser : "not stated")}</b></div></div>
+      <div class="go">${e.sources.map((s) => `<a class="srcdot" href="${esc(s.url)}" target="_blank" rel="noopener" title="${esc(s.platform)}">${PLAT[s.platform] || "?"}</a>`).join("")}
+        <a class="open-btn" href="${esc(e.registration_url || e.event_url)}" target="_blank" rel="noopener">Open ↗</a></div>
+    </div>
+  </article>`;
 }
 
 function calendar(evs) {
   const items = [];
   for (const e of evs) {
-    if (e.start_date !== "not stated") items.push({ d: e.start_date, end: e.end_date !== "not stated" ? e.end_date : e.start_date, e, kind: "ev" });
-    if (e.registration_deadline !== "not stated") items.push({ d: e.registration_deadline, end: e.registration_deadline, e, kind: "dl" });
+    if (e.start_date !== NS) items.push({ d: e.start_date, end: e.end_date !== NS ? e.end_date : e.start_date, e, kind: "ev" });
+    if (e.registration_deadline !== NS) items.push({ d: e.registration_deadline, end: e.registration_deadline, e, kind: "dl" });
   }
-  const start = new Date(RESULT.request.window_start), end = new Date(RESULT.request.window_end);
-  let html = ""; const today = iso(new Date());
+  const start = new Date(RESULT.request.window_start + "T00:00:00"), end = new Date(RESULT.request.window_end + "T00:00:00");
+  let html = `<div class="cal"><div class="legend"><span><i style="background:var(--mint)"></i>event days</span><span><i style="background:var(--orange)"></i>registration closes</span><span><i style="background:#d6d2e0"></i>closed</span></div>`;
+  const today = iso(new Date());
   for (let m = new Date(start.getFullYear(), start.getMonth(), 1); m <= end; m = new Date(m.getFullYear(), m.getMonth() + 1, 1)) {
     const days = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
-    html += `<div class="panel cal-month"><h3>${m.toLocaleString("en", { month: "long", year: "numeric" })}</h3><div class="cal-grid">`;
+    html += `<div class="cal-month"><h3>${m.toLocaleString("en", { month: "long", year: "numeric" })}</h3><div class="cal-grid">`;
     html += ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => `<div class="cal-dow">${d}</div>`).join("");
-    const pad = (m.getDay() + 6) % 7; html += "<div></div>".repeat(pad);
+    html += "<div></div>".repeat((m.getDay() + 6) % 7);
     for (let d = 1; d <= days; d++) {
       const ds = `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-      const here = items.filter((x) => x.d <= ds && ds <= x.end && (x.kind === "dl" || x.d === ds || d === 1));
-      html += `<div class="cal-day ${ds === today ? "today" : ""}"><span class="n">${d}</span>${here.slice(0, 4).map((x) =>
-        `<a class="cal-ev ${x.kind === "dl" ? "dl" : ""} ${["closed", "cancelled"].includes(x.e.status) ? "closed" : ""}" href="${esc(x.e.registration_url)}" target="_blank" title="${esc(x.e.event_name)}">${x.kind === "dl" ? "⏳ " : ""}${esc(x.e.event_name)}</a>`).join("")}${here.length > 4 ? `<span class="muted">+${here.length - 4}</span>` : ""}</div>`;
+      const here = items.filter((x) => x.d <= ds && ds <= x.end);
+      html += `<div class="cal-day ${ds === today ? "today" : ""}"><span class="n">${d}</span>${here.slice(0, 3).map((x) =>
+        `<a class="cal-ev ${x.kind === "dl" ? "dl" : ""} ${["closed", "cancelled"].includes(x.e.status) ? "closed" : ""}" href="${esc(x.e.registration_url)}" target="_blank" title="${esc(x.e.event_name)}">${x.kind === "dl" ? "⏳ " : ""}${esc(x.e.event_name)}</a>`).join("")}${here.length > 3 ? `<span style="font-size:10px;font-weight:600">+${here.length - 3} more</span>` : ""}</div>`;
     }
     html += "</div></div>";
   }
-  return `<p class="muted small">Green = event start · amber ⏳ = registration deadline · grey = closed.</p>` + html;
+  return html + "</div>";
 }
 
 async function render() {
   if (!RESULT) return;
   const evs = filtered();
-  if (VIEW === "list") $("#results").innerHTML = evs.length ? evs.map(card).join("") : `<div class="panel">No events match these filters.</div>`;
+  const note = $("#dayFilterNote");
+  if (DAY) { note.classList.remove("hidden"); note.innerHTML = `Showing events that start or close on ${fmtDate(DAY)}<button id="clearDay">clear</button>`; $("#clearDay").onclick = () => { DAY = null; drawDays(); render(); }; }
+  else note.classList.add("hidden");
+  if (VIEW === "list") $("#results").innerHTML = evs.length ? evs.map(card).join("") : `<div class="empty-note">No events match these filters.</div>`;
   else if (VIEW === "calendar") $("#results").innerHTML = calendar(evs);
-  else { const t = await fetch(`/api/export/${RESULT.scan_id}.txt`).then((x) => x.text()); $("#results").innerHTML = `<div class="panel"><h3>Shareable digest</h3><pre class="digest">${esc(t)}</pre></div>`; }
+  else {
+    const t = await fetch(`/api/export/${RESULT.scan_id}.txt`).then((x) => x.text());
+    $("#results").innerHTML = `<div class="block cal"><div class="block-head"><h2>Shareable digest</h2></div><pre class="digest">${esc(t)}</pre></div>`;
+  }
 }
 
 init();
